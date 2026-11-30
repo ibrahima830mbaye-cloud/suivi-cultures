@@ -155,7 +155,7 @@ const run=async fn=>{try{await fn();return true}catch(e){alert("Action impossibl
 /* ---------- données (temps réel) ---------- */
 function rebuild(){
   data=cultures.map(c=>({...c,journal:acts.filter(a=>a.cultureId===c.id)})).sort((a,b)=>(b.created||0)-(a.created||0));
-  elevage=bandes.map(b=>({...b,journal:jel.filter(j=>j.bandeId===b.id)})).sort((a,b)=>(b.created||0)-(a.created||0));
+  elevage=bandes.length?[{...bandes[0],nom:"Lot de pondeuses",journal:jel}]:[];
 }
 function refresh(){
   const ae=document.activeElement;
@@ -290,8 +290,8 @@ const detEl=j=>{
   return p.join(" · ");
 };
 const montantEl=j=>(j.type==="Vente d'œufs"||j.type==="Vente de poules")?(j.total?nb(j.total):""):(j.cout?"− "+nb(j.cout):"");
-const allEl=()=>elevage.filter(b=>!S.bande||b.nom===S.bande).flatMap(b=>b.journal.map(j=>({b,j}))).sort((x,y)=>y.j.d.localeCompare(x.j.d));
-const toolsEl=wt=>`<div class="bar">${sel("bande",S.bande,elevage.map(b=>b.nom),"Toutes les bandes")}${wt?sel("typeel",S.typeel,TYPES_EL,"Toutes les activités"):""}<button class="alt" data-go="csv">Exporter en CSV (Excel)</button><button class="alt" data-go="print">Imprimer</button></div>`;
+const allEl=()=>elevage.flatMap(b=>b.journal.map(j=>({b,j}))).sort((x,y)=>y.j.d.localeCompare(x.j.d));
+const toolsEl=wt=>`<div class="bar">${wt?sel("typeel",S.typeel,TYPES_EL,"Toutes les activités"):""}<button class="alt" data-go="csv">Exporter en CSV (Excel)</button><button class="alt" data-go="print">Imprimer</button></div>`;
 function applyTypeEl(box){
   const t=box.querySelector('[data-e="type"]').value,g=GRP[t]||[];
   box.querySelectorAll(".eg").forEach(x=>x.classList.toggle("hid",!g.includes(x.dataset.g)));
@@ -304,6 +304,7 @@ function actFormEl(types,bid){
     <label class="eg hid" data-g="ponte">Œufs récoltés<input type="number" min="0" step="1" data-e="oeufs"></label>
     <label class="eg hid" data-g="ponte">Œufs cassés ou déclassés<input type="number" min="0" step="1" data-e="casses"></label>
     <label class="eg hid" data-g="mort">Nombre de poules mortes<input type="number" min="0" step="1" data-e="morts"></label>
+    <label class="eg hid" data-g="ali">Type d'aliment<input data-e="alitype" placeholder="Ex. : aliment pondeuse"></label>
     <label class="eg hid" data-g="ali">Aliment distribué (kg)<input type="number" min="0" step="any" data-e="aliment"></label>
     <label class="eg hid" data-g="prod">Produit ou vaccin<input data-e="prod" placeholder="Ex. : Newcastle, antibiotique, vitamines…"></label>
     <label class="eg hid" data-g="prod">Quantité ou dose<input type="number" min="0" step="any" data-e="qp"></label>
@@ -318,19 +319,24 @@ function actFormEl(types,bid){
     <button data-act="notel">Enregistrer</button>
   </div>`;
 }
-const formBoxEl=(title,types)=>!canEdit()?roBanner():elevage.length?`<section class="box noprint"><div class="head"><h3>${title}</h3></div>${actFormEl(types,null)}</section>`:`<p class="empty noprint">Ajoutez d'abord une bande dans la page « Bandes de pondeuses ».</p>`;
+const formBoxEl=(title,types)=>!canEdit()?roBanner():elevage.length?`<section class="box noprint"><div class="head"><h3>${title}</h3></div>${actFormEl(types,elevage[0].id)}</section>`:`<p class="empty noprint">Configurez d'abord votre lot dans la page « Lot de pondeuses ».</p>`;
+const lotForm=b=>`<form id="fb"><div class="grid">
+  <label>Date de mise en place<input name="date_mise" type="date" required value="${b?esc(b.date_mise):""}"></label>
+  <label>Âge à l'arrivée (semaines)<input name="age_sem" type="number" min="0" step="1" value="${b?esc(b.age_sem):0}"></label>
+  <label>Effectif initial (poules)<input name="effectif" type="number" min="1" step="1" required value="${b?esc(b.effectif):""}"></label>
+  <label>Coût d'achat des poussins ou poulettes (FCFA)<input name="cout_poussins" type="number" min="0" step="any" placeholder="Optionnel" value="${b&&b.cout_poussins!=null?esc(b.cout_poussins):""}"></label>
+  <button>${b?"Enregistrer les modifications":"Créer le lot"}</button></div></form>`;
 function bandCard(b){
   const s=statsBande(b),ed=canEdit();
   const age=(+b.age_sem||0)+Math.floor(jours(b.date_mise,today())/7);
   const rows=b.journal.map((j,i)=>({...j,i})).sort((x,y)=>y.d.localeCompare(x.d)||y.i-x.i);
   return `<section class="band" data-id="${esc(b.id)}">
-    <div class="head"><h3>${esc(b.nom)}${b.statut==="terminee"?' <span class="tag">Terminée</span>':""}</h3><span class="meta">${esc(b.batiment)||"Sans bâtiment"}${b.souche?` · ${esc(b.souche)}`:""}</span></div>
-    <div class="meta">Mise en place le ${fr(b.date_mise)} · âge : ${age} semaines · effectif initial : ${nb(s.init)}</div>
+    <div class="head"><h3>Lot de pondeuses</h3><span class="meta">Mis en place le ${fr(b.date_mise)}</span></div>
+    <div class="meta">Âge : ${age} semaines · effectif initial : ${nb(s.init)} poules</div>
     <div class="tot"><span>Effectif actuel : ${nb(s.eff)}</span><span>Taux de ponte : ${s.taux===null?"—":nb(s.taux)+" %"}</span><span>Mortalité : ${nb(s.mortPct)} %</span><span>Œufs pondus : ${nb(s.oeufs)}</span><span>Stock d'œufs : ${nb(s.stockOeufs/30)} plateaux</span></div>
     <div class="tot"><span>Recettes : ${nb(s.recettes)} FCFA</span><span>Dépenses : ${nb(s.depenses)} FCFA</span><span>Bénéfice : ${nb(s.recettes-s.depenses)} FCFA</span></div>
     ${ed?`<details><summary>Enregistrer une activité</summary>${actFormEl(TYPES_EL,b.id)}</details>`:""}
     <ul class="log">${rows.map(j=>`<li><time>${fr(j.d)}</time><span class="t"><span class="tag ${j.type==="Ponte"||j.type==="Vente d'œufs"?"rec":""}">${esc(j.type)}</span>${esc(detEl(j))}${montantEl(j)?` · ${esc(montantEl(j))} FCFA`:""}</span>${ed?`<button class="x" data-act="delel" data-jid="${esc(j.id)}" aria-label="Supprimer cette activité">Supprimer</button>`:""}</li>`).join("")}</ul>
-    ${ed?`<div style="margin-top:10px"><button class="alt" data-act="closeband" data-bid="${esc(b.id)}">${b.statut==="terminee"?"Rouvrir la bande":"Clôturer la bande"}</button> <button class="alt" data-act="delband" data-bid="${esc(b.id)}">Supprimer la bande</button></div>`:""}
   </section>`;
 }
 async function handleEl(b){
@@ -339,7 +345,7 @@ async function handleEl(b){
     const box=b.closest(".actel");
     const bid=box.dataset.bid||(box.querySelector('[data-e="bid"]')||{}).value;
     const band=elevage.find(x=>x.id===bid);
-    if(!band){alert("Choisissez une bande. Créez-en une d'abord dans « Bandes de pondeuses ».");return}
+    if(!band){alert("Configurez d'abord votre lot dans la page « Lot de pondeuses ».");return}
     const g=k=>box.querySelector(`[data-e="${k}"]`).value.trim();
     const N=k=>g(k)===""?null:+g(k);
     const type=g("type"),d=g("d")||today(),t=g("t");
@@ -351,40 +357,28 @@ async function handleEl(b){
       Object.assign(base,{oeufs:o,casses:ca});
     }else if(type==="Mortalité"){
       const m=N("morts");if(!(m>0)){alert("Indiquez le nombre de poules mortes.");return}
-      if(m>st.eff&&!confirm(`Il ne reste que ${st.eff} poule(s) dans cette bande. Enregistrer quand même ?`))return;
+      if(m>st.eff&&!confirm(`Il ne reste que ${st.eff} poule(s) dans le lot. Enregistrer quand même ?`))return;
       Object.assign(base,{morts:m});
     }else if(type==="Aliment"){
       const al=N("aliment");if(!(al>0)){alert("Indiquez la quantité d'aliment distribuée (kg).");return}
-      Object.assign(base,{aliment:al,cout:N("cout")});
+      Object.assign(base,{aliment:al,prod:g("alitype"),cout:N("cout")});
     }else if(type==="Vaccination"||type==="Traitement"){
       if(!g("prod")){alert("Indiquez le produit ou le vaccin utilisé.");return}
       Object.assign(base,{prod:g("prod"),qp:N("qp"),unit:g("unit"),cout:N("cout")});
     }else if(type==="Vente d'œufs"){
       const q=N("plateaux");if(!(q>0)){alert("Indiquez le nombre de plateaux vendus.");return}
-      if(q*30>st.stockOeufs&&!confirm(`Le stock d'œufs estimé de cette bande est de ${nb(st.stockOeufs/30)} plateau(x). Enregistrer quand même ?`))return;
+      if(q*30>st.stockOeufs&&!confirm(`Le stock d'œufs estimé du lot est de ${nb(st.stockOeufs/30)} plateau(x). Enregistrer quand même ?`))return;
       const pu=N("pu"),tt=N("total"),total=tt>0?tt:(pu>0?q*pu:null);
       Object.assign(base,{plateaux:q,total,pu:pu>0?pu:(total?total/q:null)});
     }else if(type==="Vente de poules"){
       const n=N("nb");if(!(n>0)){alert("Indiquez le nombre de poules vendues.");return}
-      if(n>st.eff&&!confirm(`Il ne reste que ${st.eff} poule(s) dans cette bande. Enregistrer quand même ?`))return;
+      if(n>st.eff&&!confirm(`Il ne reste que ${st.eff} poule(s) dans le lot. Enregistrer quand même ?`))return;
       Object.assign(base,{nb:n,total:N("totalp")});
     }else if(type==="Autre dépense"){
       const c=N("cout");if(!(c>0)&&!t){alert("Indiquez un coût ou des détails.");return}
       Object.assign(base,{cout:c});
     }
     if(await run(()=>addDoc(collection(db,"journal_pondeuses"),base)))render();
-  }else if(a==="closeband"){
-    const band=elevage.find(x=>x.id===b.dataset.bid);if(!band)return;
-    await run(()=>updateDoc(doc(db,"bandes",band.id),{statut:band.statut==="terminee"?"en_cours":"terminee"}));
-  }else if(a==="delband"){
-    const band=elevage.find(x=>x.id===b.dataset.bid);
-    if(!band||!confirm("Supprimer cette bande et tout son journal ?"))return;
-    await run(async()=>{
-      const bt=writeBatch(db);
-      band.journal.forEach(j=>bt.delete(doc(db,"journal_pondeuses",j.id)));
-      bt.delete(doc(db,"bandes",band.id));
-      await bt.commit();
-    });
   }else if(a==="delel"){
     if(!confirm("Supprimer cette activité ?"))return;
     await run(()=>deleteDoc(doc(db,"journal_pondeuses",b.dataset.jid)));
@@ -441,52 +435,75 @@ cultures(){
    (liste.length?liste.map(card).join(""):'<p class="empty">Aucune culture ici.</p>');
 },
 elevage(){
-  const st=elevage.map(b=>({b,s:statsBande(b)}));
-  const ac=st.filter(x=>x.b.statut!=="terminee");
-  const T=st.reduce((a,x)=>{a.o+=x.s.oeufs;a.st+=x.s.stockOeufs;a.r+=x.s.recettes;a.d+=x.s.depenses;return a},{o:0,st:0,r:0,d:0});
-  const tx=ac.map(x=>x.s.taux).filter(x=>x!==null);
-  const k=[["Bandes en cours",ac.length],["Poules présentes",nb(ac.reduce((a,x)=>a+x.s.eff,0))],["Taux de ponte moyen",tx.length?nb(tx.reduce((a,c)=>a+c,0)/tx.length)+" %":"—"],["Œufs pondus",nb(T.o)],["Stock d'œufs estimé",nb(T.st/30)+" plateaux"],["Recettes",nb(T.r)+" FCFA"],["Dépenses",nb(T.d)+" FCFA"],["Bénéfice",nb(T.r-T.d)+" FCFA"]];
-  return head("Tableau de bord élevage","Vue d'ensemble de vos bandes de pondeuses. Le taux de ponte est la moyenne des 7 dernières saisies.")+roBanner()+
+  const b=elevage[0];
+  if(!b)return head("Tableau de bord élevage","Suivi de votre lot de pondeuses.")+roBanner()+`<p class="empty">Configurez d'abord votre lot dans la page « Lot de pondeuses ».</p>`;
+  const s=statsBande(b),age=(+b.age_sem||0)+Math.floor(jours(b.date_mise,today())/7);
+  const k=[["Poules présentes",`${nb(s.eff)} / ${nb(s.init)}`],["Âge du lot",age+" semaines"],["Taux de ponte (7 dernières saisies)",s.taux===null?"—":nb(s.taux)+" %"],["Mortalité",nb(s.mortPct)+" %"],["Œufs pondus",nb(s.oeufs)],["Stock d'œufs estimé",nb(s.stockOeufs/30)+" plateaux"],["Aliment distribué",nb(s.aliment)+" kg"],["Recettes",nb(s.recettes)+" FCFA"],["Dépenses",nb(s.depenses)+" FCFA"],["Bénéfice",nb(s.recettes-s.depenses)+" FCFA"]];
+  const mois={},mm=m=>mois[m]||(mois[m]={o:0,c:0,m:0,a:0,p:0,r:0,d:0,tx:[]});
+  if(+b.cout_poussins&&b.date_mise)mm(b.date_mise.slice(0,7)).d+=+b.cout_poussins;
+  b.journal.forEach(j=>{
+    const x=mm(j.d.slice(0,7));
+    if(j.type==="Ponte"){x.o+=+j.oeufs||0;x.c+=+j.casses||0;const e=effAt(b,j.d);if(e>0)x.tx.push((+j.oeufs||0)/e*100)}
+    if(j.type==="Mortalité")x.m+=+j.morts||0;
+    if(j.type==="Aliment")x.a+=+j.aliment||0;
+    if(j.type==="Vente d'œufs")x.p+=+j.plateaux||0;
+    if(j.type==="Vente d'œufs"||j.type==="Vente de poules")x.r+=+j.total||0;
+    x.d+=+j.cout||0;
+  });
+  const lab=m=>new Date(m+"-01T00:00").toLocaleDateString("fr-FR",{month:"long",year:"numeric"});
+  const ms=Object.keys(mois).sort().reverse();
+  const tt=f=>ms.reduce((t,m)=>t+mois[m][f],0);
+  return head("Tableau de bord élevage","Vue d'ensemble de votre lot de pondeuses. Le taux de ponte est la moyenne des 7 dernières saisies.")+roBanner()+
    `<div class="kpis">${k.map(x=>`<div class="kpi"><b>${x[1]}</b><span>${x[0]}</span></div>`).join("")}</div>`+
    `<div class="bar"><button class="alt" data-go="csv">Exporter en CSV (Excel)</button><button class="alt" data-go="print">Imprimer</button></div>`+
-   table("tableau-de-bord-elevage",["Bande","Bâtiment","État","Âge (sem.)","Effectif","Taux de ponte (%)","Mortalité (%)","Œufs pondus","Stock (plateaux)","Aliment (kg)","Recettes (FCFA)","Dépenses (FCFA)","Bénéfice (FCFA)"],
-    st.map(({b,s})=>[b.nom,b.batiment||"—",b.statut==="terminee"?"Terminée":"En cours",(+b.age_sem||0)+Math.floor(jours(b.date_mise,today())/7),`${nb(s.eff)} / ${nb(s.init)}`,s.taux===null?"—":nb(s.taux),nb(s.mortPct),nb(s.oeufs),nb(s.stockOeufs/30),nb(s.aliment),nb(s.recettes),nb(s.depenses),nb(s.recettes-s.depenses)]),
-    ["Total","","","","","","",nb(T.o),nb(T.st/30),nb(st.reduce((a,x)=>a+x.s.aliment,0)),nb(T.r),nb(T.d),nb(T.r-T.d)],[3,5,6,7,8,9,10,11,12]);
+   table("recapitulatif-mensuel-elevage",["Mois","Œufs récoltés","Cassés","Taux de ponte moyen (%)","Poules mortes","Aliment (kg)","Plateaux vendus","Recettes (FCFA)","Dépenses (FCFA)"],
+    ms.map(m=>{const x=mois[m];return[lab(m),nb(x.o),nb(x.c),x.tx.length?nb(x.tx.reduce((a,c)=>a+c,0)/x.tx.length):"—",nb(x.m),nb(x.a),nb(x.p),nb(x.r),nb(x.d)]}),
+    ["Total",nb(tt("o")),nb(tt("c")),"",nb(tt("m")),nb(tt("a")),nb(tt("p")),nb(tt("r")),nb(tt("d"))],[1,2,3,4,5,6,7,8]);
 },
-bandes(){
-  return head("Bandes de pondeuses","Une bande est un groupe de poules arrivées ensemble dans le même bâtiment.")+roBanner()+
-  (canEdit()?`<form id="fb"><div class="grid">
-    <label>Nom de la bande<input name="nom" required placeholder="Ex. : Bande 1"></label>
-    <label>Bâtiment<input name="batiment" placeholder="Ex. : Poulailler A"></label>
-    <label>Souche<input name="souche" placeholder="Ex. : ISA Brown"></label>
-    <label>Date de mise en place<input name="date_mise" type="date" required></label>
-    <label>Âge à l'arrivée (semaines)<input name="age_sem" type="number" min="0" step="1" value="0"></label>
-    <label>Effectif initial (poules)<input name="effectif" type="number" min="1" step="1" required></label>
-    <label>Coût d'achat des poussins ou poulettes (FCFA)<input name="cout_poussins" type="number" min="0" step="any" placeholder="Optionnel"></label>
-    <button>Ajouter la bande</button></div></form>`:"")+
-  (elevage.length?elevage.map(bandCard).join(""):'<p class="empty">Aucune bande pour le moment.</p>');
+lot(){
+  const b=elevage[0];
+  return head("Lot de pondeuses","Votre groupe de poules pondeuses : informations du lot et journal des activités.")+roBanner()+
+  (canEdit()?(b?`<details class="noprint" style="margin-bottom:14px"><summary>Modifier les informations du lot</summary>${lotForm(b)}</details>`:lotForm(null)):"")+
+  (b?bandCard(b):'<p class="empty">Le lot n\'est pas encore configuré.</p>');
 },
 journalel(){
   const r=allEl().filter(x=>!S.typeel||x.j.type===S.typeel);
   return head("Journal d'élevage","Toutes les activités des bandes, de la plus récente à la plus ancienne.")+formBoxEl("Enregistrer une activité d'élevage",TYPES_EL)+toolsEl(true)+
-   table("journal-elevage",["Date","Bande","Activité","Détails","Montant (FCFA)"],r.map(({b,j})=>[fr(j.d),b.nom,j.type,detEl(j),montantEl(j)]),null,[4]);
+   table("journal-elevage",["Date","Activité","Détails","Montant (FCFA)"],r.map(({j})=>[fr(j.d),j.type,detEl(j),montantEl(j)]),null,[3]);
 },
 oeufs(){
   const r=allEl().filter(x=>x.j.type==="Ponte"||x.j.type==="Vente d'œufs");
   const sm=f=>r.reduce((s,x)=>s+(+x.j[f]||0),0);
   return head("Œufs et ventes","Production quotidienne (œufs récoltés, cassés, taux de ponte) et ventes en plateaux de 30 œufs.")+formBoxEl("Enregistrer la ponte ou une vente d'œufs",["Ponte","Vente d'œufs"])+toolsEl(false)+
-   table("oeufs-et-ventes",["Date","Bande","Activité","Œufs récoltés","Cassés","Taux de ponte (%)","Plateaux vendus","Prix du plateau (FCFA)","Prix total (FCFA)"],
-    r.map(({b,j})=>{const p=j.type==="Ponte",e=effAt(b,j.d);return[fr(j.d),b.nom,j.type,p?nb(j.oeufs):"",p&&j.casses?nb(j.casses):"",p&&e>0?nb((+j.oeufs||0)/e*100):"",!p?nb(j.plateaux):"",!p&&j.pu?nb(j.pu):"",!p&&j.total?nb(j.total):""]}),
-    ["Total","","",nb(sm("oeufs")),nb(sm("casses")),"",nb(sm("plateaux")),"",nb(sm("total"))],[3,4,5,6,7,8]);
+   table("oeufs-et-ventes",["Date","Activité","Œufs récoltés","Cassés","Taux de ponte (%)","Plateaux vendus","Prix du plateau (FCFA)","Prix total (FCFA)"],
+    r.map(({b,j})=>{const p=j.type==="Ponte",e=effAt(b,j.d);return[fr(j.d),j.type,p?nb(j.oeufs):"",p&&j.casses?nb(j.casses):"",p&&e>0?nb((+j.oeufs||0)/e*100):"",!p?nb(j.plateaux):"",!p&&j.pu?nb(j.pu):"",!p&&j.total?nb(j.total):""]}),
+    ["Total","",nb(sm("oeufs")),nb(sm("casses")),"",nb(sm("plateaux")),"",nb(sm("total"))],[2,3,4,5,6,7]);
 },
-sante(){
-  const T=["Vaccination","Traitement","Aliment","Mortalité"];
+alimentation(){
+  const r=allEl().filter(x=>x.j.type==="Aliment");
+  const tk=r.reduce((t,x)=>t+(+x.j.aliment||0),0),tc=r.reduce((t,x)=>t+(+x.j.cout||0),0);
+  return head("Alimentation","Aliment distribué au lot : type d'aliment, quantité, coût et consommation par poule.")+formBoxEl("Enregistrer l'aliment distribué",["Aliment"])+toolsEl(false)+
+   table("alimentation",["Date","Type d'aliment","Quantité (kg)","Par poule (g)","Coût (FCFA)","Détails"],
+    r.map(({b,j})=>{const e=effAt(b,j.d);return[fr(j.d),j.prod||"",nb(j.aliment),e>0?nb((+j.aliment||0)*1000/e):"",j.cout?nb(j.cout):"",j.t||""]}),
+    ["Total","",nb(tk),"",nb(tc),""],[2,3,4]);
+},
+traitements(){
+  const T=["Vaccination","Traitement"];
   const r=allEl().filter(x=>T.includes(x.j.type));
-  const sm=f=>r.reduce((s,x)=>s+(+x.j[f]||0),0);
-  return head("Santé et alimentation","Vaccins, traitements, aliment distribué et mortalité.")+formBoxEl("Enregistrer un vaccin, un traitement, l'aliment ou une mortalité",T)+toolsEl(false)+
-   table("sante-alimentation",["Date","Bande","Activité","Produit","Quantité","Unité","Poules mortes","Aliment (kg)","Coût (FCFA)","Détails"],
-    r.map(({b,j})=>[fr(j.d),b.nom,j.type,j.prod||"",j.qp?nb(j.qp):"",j.unit||"",j.morts?nb(j.morts):"",j.aliment?nb(j.aliment):"",j.cout?nb(j.cout):"",j.t||""]),
-    ["Total","","","","","",nb(sm("morts")),nb(sm("aliment")),nb(sm("cout")),""],[4,6,7,8]);
+  const tc=r.reduce((t,x)=>t+(+x.j.cout||0),0);
+  return head("Traitements et vaccins","Vaccinations et traitements du lot : date, produit, dose et coût.")+formBoxEl("Enregistrer une vaccination ou un traitement",T)+toolsEl(false)+
+   table("traitements-vaccins",["Date","Type","Produit","Dose","Unité","Coût (FCFA)","Motif et détails"],
+    r.map(({j})=>[fr(j.d),j.type,j.prod||"",j.qp?nb(j.qp):"",j.unit||"",j.cout?nb(j.cout):"",j.t||""]),
+    ["Total","","","","",nb(tc),""],[3,5]);
+},
+mortalite(){
+  const r=allEl().filter(x=>x.j.type==="Mortalité");
+  const cum=(b,d)=>b.journal.filter(j=>j.type==="Mortalité"&&j.d<=d).reduce((t,j)=>t+(+j.morts||0),0);
+  const tm=r.reduce((t,x)=>t+(+x.j.morts||0),0);
+  return head("Mortalité","Poules mortes : date, nombre, cause, effectif restant et mortalité cumulée.")+formBoxEl("Enregistrer une mortalité",["Mortalité"])+toolsEl(false)+
+   table("mortalite",["Date","Poules mortes","Cause ou détails","Effectif restant","Mortalité cumulée (%)"],
+    r.map(({b,j})=>[fr(j.d),nb(j.morts),j.t||"",nb(effAt(b,j.d)),+b.effectif?nb(cum(b,j.d)/b.effectif*100):""]),
+    ["Total",nb(tm),"","",""],[1,3,4]);
 },
 commander(){
   const ps=produits.filter(p=>p.actif!==false).sort((a,b)=>String(a.nom).localeCompare(String(b.nom)));
@@ -534,7 +551,7 @@ utilisateurs(){
 }};
 const TYPES_EL=["Ponte","Mortalité","Aliment","Vaccination","Traitement","Vente d'œufs","Vente de poules","Autre dépense"];
 const GRP={"Ponte":["ponte"],"Mortalité":["mort"],"Aliment":["ali","cout"],"Vaccination":["prod","cout"],"Traitement":["prod","cout"],"Vente d'œufs":["oeuf"],"Vente de poules":["poule"],"Autre dépense":["cout"]};
-const NAV_EL=[["elevage","Tableau de bord élevage"],["bandes","Bandes de pondeuses"],["journalel","Journal d'élevage"],["oeufs","Œufs et ventes"],["sante","Santé et alimentation"]];
+const NAV_EL=[["elevage","Tableau de bord élevage"],["lot","Lot de pondeuses"],["journalel","Journal d'élevage"],["oeufs","Œufs et ventes"],["alimentation","Alimentation"],["traitements","Traitements et vaccins"],["mortalite","Mortalité"]];
 const NAV=[["tableau","Tableau de bord"],["cultures","Cultures"],["journal","Journal des activités"],["recoltes","Récoltes et ventes"],["intrants","Fertilisation et traitements"]];
 
 function card(c){
@@ -635,7 +652,8 @@ document.addEventListener("submit",async e=>{
       lignes:lignes.map(x=>({produitId:x.p.id,nom:x.p.nom,unite:x.p.unite,prix:+x.p.prix||0,qte:x.q})),total,statut:"en_attente",note:(v.note||"").trim(),created:Date.now()}));
     if(ok){alert("Commande envoyée ! Vous pouvez suivre son état dans « Mes commandes ».");location.hash="#mescommandes";render()}
   }else if(id==="fb"&&canEdit()){
-    const ok=await run(()=>addDoc(collection(db,"bandes"),{nom:v.nom.trim(),batiment:v.batiment.trim(),souche:v.souche.trim(),date_mise:v.date_mise,age_sem:+v.age_sem||0,effectif:+v.effectif||0,cout_poussins:v.cout_poussins===""?null:+v.cout_poussins,statut:"en_cours",created:Date.now()}));
+    const lid=bandes[0]?bandes[0].id:"lot";
+    const ok=await run(()=>setDoc(doc(db,"bandes",lid),{date_mise:v.date_mise,age_sem:+v.age_sem||0,effectif:+v.effectif||0,cout_poussins:v.cout_poussins===""?null:+v.cout_poussins,created:(bandes[0]&&bandes[0].created)||Date.now()}));
     if(ok)render();
   }else if(id==="fp"&&canEdit()){
     const ok=await run(()=>addDoc(collection(db,"produits"),{nom:v.nom.trim(),unite:v.unite,prix:+v.prix||0,stock:v.stock===""?"":+v.stock,actif:true,created:Date.now()}));
@@ -693,7 +711,7 @@ document.addEventListener("click",async e=>{
     if(!confirm("Supprimer ce produit du catalogue ?"))return;
     await run(()=>deleteDoc(doc(db,"produits",b.dataset.pid)));return;
   }
-  if(canEdit()&&["notel","delel","closeband","delband"].includes(b.dataset.act)){await handleEl(b);return}
+  if(canEdit()&&["notel","delel"].includes(b.dataset.act)){await handleEl(b);return}
   const a=b.dataset.act;if(!a||!canEdit())return;
   const el=b.closest(".crop");
   let c=el?data.find(x=>x.id==el.dataset.id):null;
