@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Plateforme de suivi des cultures</title>
+<title>Ferme intégrée de l’USSEIN</title>
 <style>
 :root{--bg:#f1f4ec;--card:#fff;--ink:#1c2a20;--mute:#5d6b60;--line:#d5dccd;--leaf:#2d6a3e;--leaf-d:#1f4d2c;--sun:#d99a00;--red:#a63b2a;--side:#1f3a28;--side-ink:#e6efe4}
 @media (prefers-color-scheme:dark){:root{--bg:#141b16;--card:#1d2720;--ink:#e8efe6;--mute:#9bab9e;--line:#2f3d33;--leaf:#5cb372;--leaf-d:#7ccf92;--sun:#f0b429;--red:#e07a69;--side:#0e1510;--side-ink:#dbe7d9}}
@@ -12,7 +12,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Times
 .app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
 aside{background:var(--side);color:var(--side-ink);padding:22px 14px;font-family:system-ui,sans-serif;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px}
 aside h1{font:700 1.15rem Georgia,serif;margin:0 6px}
-nav{display:flex;flex-direction:column;gap:3px}
+nav{display:flex;flex-direction:column;gap:3px;flex:1 1 auto;min-height:0;overflow-y:auto}
 nav a{color:var(--side-ink);text-decoration:none;padding:10px 12px;border-radius:4px;font-size:.93rem}
 nav a:hover{background:rgba(255,255,255,.08)}
 nav a.on{background:var(--sun);color:#1c1c1c;font-weight:600}
@@ -69,19 +69,27 @@ summary{cursor:pointer;font:600 .92rem system-ui,sans-serif}
 .guide ol{margin:8px 0 12px;padding-left:22px}
 .guide li{margin:7px 0}
 .legend{font:.85rem system-ui,sans-serif;color:var(--mute);margin:0 0 14px}
-.navt{font:700 .68rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.07em;opacity:.65;padding:14px 12px 4px}
+aside .navt{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border:0;border-radius:4px;color:var(--side-ink);font:700 .74rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.07em;opacity:.85;padding:10px 12px;margin-top:6px;cursor:pointer;text-align:left}
+aside .navt:hover{background:rgba(255,255,255,.08);opacity:1}
+nav a.sub{padding-left:22px;font-size:.9rem}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.tile{display:block;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:20px;color:inherit;text-decoration:none}
+.tile:hover,.tile:focus-visible{border-color:var(--leaf)}
+.tile h3{margin:0 0 6px;font-size:1.25rem}
+.tile p{margin:0 0 12px;color:var(--mute);font:.9rem system-ui,sans-serif}
+.tile b{font:700 1rem system-ui,sans-serif;color:var(--leaf-d)}
 .login{max-width:380px;margin:50px auto}
 .login h2{margin-top:0}
 .login .grid{grid-template-columns:1fr}
 .ro{background:var(--line);color:var(--ink);font:.85rem system-ui,sans-serif;padding:8px 12px;border-radius:4px;margin-bottom:14px}
-@media (max-width:820px){.app{grid-template-columns:1fr}aside{position:static;height:auto}nav{flex-direction:row;flex-wrap:wrap}.side-b{flex-direction:row;flex-wrap:wrap;margin:0}main{padding:18px 14px 50px}}
+@media (max-width:820px){.app{grid-template-columns:1fr}aside{position:static;height:auto}nav{flex-direction:row;flex-wrap:wrap;overflow:visible}.side-b{flex-direction:row;flex-wrap:wrap;margin:0}main{padding:18px 14px 50px}}
 @media print{aside,.bar,form,details,button,.noprint{display:none!important}.app{display:block}main{padding:0}body{background:#fff;color:#000}}
 </style>
 </head>
 <body>
 <div class="app">
   <aside>
-    <h1>Suivi des cultures</h1>
+    <h1>Ferme intégrée de l’USSEIN</h1>
     <nav id="nav" aria-label="Navigation"></nav>
     <div class="side-b">
       <div class="who" id="who"></div>
@@ -112,7 +120,7 @@ const roleLabel=r=>(ROLES.find(x=>x[0]===r)||[0,"En attente"])[1];
 const KEY="suivi-cultures-v1";
 
 let app,auth,db,me=null,role="aucun",ready=false,pending=false;
-let cultures=[],acts=[],users=[],data=[],produits=[],commandes=[],bandes=[],jel=[],elevage=[],myNom="",myTel="",authMode="login",registering=false,unsubs=[],unsubProfile=null;
+let cultures=[],acts=[],users=[],data=[],produits=[],commandes=[],bandes=[],jel=[],elevage=[],myNom="",myTel="",lastName="",OPEN={},authMode="login",registering=false,unsubs=[],unsubProfile=null;
 let S={culture:"",type:"",etape:""},cur=null;
 const canEdit=()=>role==="editeur"||role==="admin";
 const isAdmin=()=>role==="admin";
@@ -386,6 +394,16 @@ async function handleEl(b){
 }
 
 const VIEWS={
+accueil(){
+  const tiles=[
+    {t:"Production végétale",d:"Cultures, activités, récoltes, fertilisation et traitements.",m:`${data.length} culture(s) suivie(s)`,h:"tableau"},
+    {t:"Élevage de pondeuses",d:"Lot, ponte, alimentation, traitements et mortalité.",m:elevage[0]?`${nb(statsBande(elevage[0]).eff)} poules présentes`:"Lot à configurer",h:"elevage"},
+    {t:"Commandes",d:canEdit()?"Catalogue de produits et commandes reçues.":"Passez commande et suivez vos commandes.",m:canEdit()?`${commandes.filter(c=>c.statut==="en_attente").length} commande(s) en attente`:`${commandes.filter(c=>c.uid===me.uid).length} commande(s)`,h:canEdit()?"commandes":"commander"},
+    ...(isAdmin()?[{t:"Utilisateurs",d:"Créer des comptes et gérer les rôles.",m:`${users.length} compte(s)`,h:"utilisateurs"}]:[])
+  ];
+  return head("Accueil",`Bonjour${myNom?" "+esc(myNom.split(" ")[0]):""}. Choisissez une rubrique.`)+
+    `<div class="tiles">${tiles.map(x=>`<a class="tile" href="#${x.h}"><h3>${x.t}</h3><p>${x.d}</p><b>${x.m}</b></a>`).join("")}</div>`;
+},
 tableau(){
   const T=data.reduce((a,c)=>{const s=sum(c);a.k+=s.rec;a.r+=s.recette;a.d+=s.cout;return a},{k:0,r:0,d:0});
   const k=[["Cultures suivies",data.length],["En récolte",data.filter(c=>c.etape===5).length],["Total récolté",nb(T.k)+" kg"],["Recettes",nb(T.r)+" FCFA"],["Dépenses",nb(T.d)+" FCFA"],["Bénéfice",nb(T.r-T.d)+" FCFA"],...(canEdit()?[["Commandes en attente",commandes.filter(c=>c.statut==="en_attente").length]]:[])];
@@ -602,14 +620,19 @@ function render(){
   if(!ready){$("#nav").innerHTML="";$("#view").innerHTML='<p class="empty">Chargement…</p>';return}
   if(!me){$("#nav").innerHTML="";$("#view").innerHTML=loginHTML();return}
   if(!hasAccess()){$("#nav").innerHTML="";$("#view").innerHTML=`<div class="login box"><h2>Compte en attente</h2><p>Votre compte (${esc(me.email)}) n'a pas encore reçu d'accès. Demandez à l'administrateur de vous attribuer un rôle.</p></div>`;return}
+  const top=isClient()?[]:[["accueil","Accueil"]];
   const groups=[
     ...(isClient()?[]:[{t:"Production végétale",i:NAV},{t:"Élevage de pondeuses",i:NAV_EL}]),
     {t:"Commandes",i:[["commander","Commander"],["mescommandes","Mes commandes"],...(canEdit()?[["produits","Produits"],["commandes","Commandes reçues"]]:[])]},
     ...(isAdmin()?[{t:"Administration",i:[["utilisateurs","Utilisateurs"]]}]:[])
   ];
-  const flat=groups.flatMap(g=>g.i);
+  const flat=[...top,...groups.flatMap(g=>g.i)];
   const h=(location.hash||"").slice(1),name=flat.some(n=>n[0]===h)?h:flat[0][0];
-  $("#nav").innerHTML=groups.map(g=>`<div class="navt">${g.t}</div>`+g.i.map(([k,l])=>`<a href="#${k}" class="${k===name?"on":""}">${l}</a>`).join("")).join("");
+  const gAct=groups.find(g=>g.i.some(n=>n[0]===name));
+  if(name!==lastName){if(gAct)OPEN[gAct.t]=true;lastName=name}
+  const lk=(sub)=>([k,l])=>`<a href="#${k}" class="${k===name?"on":""}${sub?" sub":""}">${l}</a>`;
+  $("#nav").innerHTML=top.map(lk(false)).join("")+groups.map(g=>groups.length===1?g.i.map(lk(false)).join(""):
+    `<button class="navt" data-grp="${esc(g.t)}" aria-expanded="${!!OPEN[g.t]}"><span>${g.t}</span><span aria-hidden="true">${OPEN[g.t]?"▾":"▸"}</span></button>`+(OPEN[g.t]?g.i.map(lk(true)).join(""):"")).join("");
   const keep={},keepB={};
   document.querySelectorAll(".band details[open]").forEach(dt=>{keepB[dt.closest(".band").dataset.id]=dt.querySelector('[data-e="type"]').value});
   document.querySelectorAll(".crop details[open]").forEach(dt=>{keep[dt.closest(".crop").dataset.id]=dt.querySelector('[data-f="type"]').value});
@@ -630,7 +653,7 @@ document.addEventListener("submit",async e=>{
   e.preventDefault();
   const v=Object.fromEntries(new FormData(e.target));
   if(id==="fl"){
-    try{await signInWithEmailAndPassword(auth,v.email.trim(),v.password);location.hash="#tableau"}
+    try{await signInWithEmailAndPassword(auth,v.email.trim(),v.password);location.hash="#accueil"}
     catch(x){alert("Adresse e-mail ou mot de passe incorrect.")}
   }else if(id==="fr"){
     if(v.password!==v.password2){alert("Les deux mots de passe ne sont pas identiques.");return}
@@ -681,6 +704,7 @@ document.addEventListener("submit",async e=>{
 
 document.addEventListener("click",async e=>{
   const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.grp){OPEN[b.dataset.grp]=!OPEN[b.dataset.grp];render();return}
   if(b.dataset.go==="guideok"){
     S.guide=false;try{localStorage.setItem(guideKey(),"1")}catch(x){}
     render();return;
@@ -831,7 +855,7 @@ else{
   render();
   onAuthStateChanged(auth,user=>{
     if(unsubProfile){unsubProfile();unsubProfile=null}
-    stopData();S.guide=undefined;me=user;role="aucun";
+    stopData();S.guide=undefined;OPEN={};lastName="";me=user;role="aucun";
     if(!user){authMode="login";ready=true;render();return}
     ready=false;render();
     const ref=doc(db,"users",user.uid);
